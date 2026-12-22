@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>notes to X</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#1b1d2a;--fg:#dcd8cc;--ac:#f0b35f;--dim:#8083a0;--font:'JetBrains Mono',monospace;--size:14px}
+*{box-sizing:border-box}
+body{margin:0;height:100vh;height:100dvh;display:flex;flex-direction:column;background:var(--bg);color:var(--fg);font:var(--size)/1.7 var(--font)}
+header{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 14px;border-bottom:1px solid var(--dim)}
+h1{font-size:1.15em;margin:0 auto 0 0;color:var(--ac)}
+button,input,select,textarea{font:inherit;color:inherit;background:transparent;border:0}
+button{cursor:pointer;padding:2px 8px;border:1px solid transparent}
+button:hover{border-color:var(--dim)}
+button.on{border-color:var(--ac);color:var(--ac)}
+:focus-visible{outline:2px solid var(--ac)}
+main{flex:1;display:flex;min-height:0}
+nav{width:190px;border-right:1px solid var(--dim);padding:10px;overflow:auto;display:flex;flex-direction:column;align-items:stretch}
+nav button{text-align:left;white-space:nowrap}
+section{flex:1;display:flex;flex-direction:column;min-width:0}
+#log{flex:1;overflow:auto;padding:12px 18px;counter-reset:ln}
+.c{color:var(--dim);margin:0}
+.entry{margin:0 0 1.4em}
+.ln{display:flex;gap:14px;white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
+.ln::before{counter-increment:ln;content:counter(ln);color:var(--dim);min-width:2.5em;text-align:right;flex:none}
+.media{margin:6px 0 0 calc(2.5em + 14px)}
+.media img,.media video{max-width:min(100%,480px);max-height:360px;display:block}
+.media audio{max-width:100%}
+#auth,#msg{padding:8px 18px}
+#auth{border-top:1px solid var(--dim)}
+#auth input{border-bottom:1px solid var(--dim);margin:0 8px 6px 0;max-width:100%}
+[hidden]{display:none!important}
+#composer{border-top:1px solid var(--dim);padding:8px 18px}
+textarea{width:100%;resize:vertical;min-height:64px;padding:2px 0 2px 2em;caret-color:var(--ac)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+input[type=file]{flex:1;min-width:0;color:var(--dim)}
+dialog{background:var(--bg);color:var(--fg);border:1px solid var(--ac);font:inherit;width:min(360px,92vw)}
+dialog label{display:flex;justify-content:space-between;gap:10px;margin:8px 0}
+dialog input[type=text],select{border-bottom:1px solid var(--dim)}
+option{background:var(--bg)}
+@media(max-width:640px){main{flex-direction:column}nav{width:auto;flex-direction:row;border-right:0;border-bottom:1px solid var(--dim);flex:none}nav .c{display:none}}
+@media print{
+body{display:block;height:auto;background:#fff;--fg:#000;--ac:#000;--dim:#555;color:#000}
+header,nav,#composer,#auth,#msg,video,audio{display:none}
+#log{overflow:visible}
+.media img{max-height:45vh}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">notes_to("X")</h1>
+  <span class="c" id="who"></span>
+  <button id="settings">theme</button>
+  <button id="print">print room</button>
+  <button id="printAll">print all</button>
+</header>
+<main>
+  <nav id="rooms"></nav>
+  <section>
+    <div id="log" aria-live="polite"></div>
+    <form id="auth">
+      <div id="setup" hidden>
+        <input type="text" id="name" maxlength="20" placeholder="your name" autocomplete="username">
+        <input type="password" id="pw2" placeholder="repeat password" autocomplete="new-password">
+        <input type="password" id="tok" placeholder="GitHub token" autocomplete="off">
+      </div>
+      <input type="password" id="pw" placeholder="password" aria-label="password" required autocomplete="current-password">
+      <button class="on" id="go">unlock</button>
+      <button type="button" id="mode">owner setup</button>
+    </form>
+    <div class="c" id="msg" role="status"></div>
+    <div id="composer" hidden>
+      <div class="c" id="open"></div>
+      <textarea id="text" aria-label="your note" placeholder="say what you never said…"></textarea>
+      <div class="row">
+        <span class="c">);</span>
+        <input type="file" id="file" multiple accept="image/*,video/*,audio/*" aria-label="attach pictures, videos or audio">
+        <button id="post" class="on">send forever (Ctrl+Enter)</button>
+      </div>
+    </div>
+  </section>
+</main>
+<dialog id="dlg">
+  <form method="dialog">
+    <div class="row" id="presets"></div>
+    <label>background <input type="color" data-c="0"></label>
+    <label>text <input type="color" data-c="1"></label>
+    <label>accent <input type="color" data-c="2"></label>
+    <label>comments <input type="color" data-c="3"></label>
+    <label>font <select id="font">
+      <option value="'JetBrains Mono',monospace">JetBrains Mono</option>
+      <option value="'Courier New',monospace">Courier</option>
+      <option value="Georgia,serif">Georgia</option>
+      <option value="system-ui,sans-serif">System</option>
+    </select></label>
+    <label>text size <input type="range" id="size" min="12" max="22"></label>
+    <div class="row"><button>done</button></div>
+  </form>
+</dialog>
+<script>
+// Fill these in only if you use a custom domain
+let OWNER='',REPO='';
+OWNER||=location.hostname.split('.')[0];
+REPO||=location.pathname.split('/').filter(s=>s&&!s.endsWith('.html'))[0]||location.hostname;
+const BRANCH='data',MAX=20e6;
+
+const $=s=>document.querySelector(s);
+const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
+const btn=(label,fn,on)=>el('button',{type:'button',textContent:label,onclick:fn,className:on?'on':''});
+const say=t=>$('#msg').textContent=t;
+const THEMES={ink:['#1b1d2a','#dcd8cc','#f0b35f','#8083a0'],paper:['#f6f7f9','#22252e','#2b55c9','#6e7280'],moss:['#10201a','#d3e6d6','#93d88f','#6f917d'],plum:['#291a2b','#f4e0ea','#ff93b5','#9c7895']};
+let theme={c:[...THEMES.ink],font:"'JetBrains Mono',monospace",size:14};
+try{theme=JSON.parse(localStorage.getItem('notesTheme'))||theme}catch{}
+let data={name:'me',rooms:['Dia','Family','Friends'],entries:[]};
+let room=0,token=null,vault=null,setting=false,busy=false;
+const drafts={},cache={};
+
+const utf=s=>new TextEncoder().encode(s);
+const b64=b=>{let s='';for(let i=0;i<b.length;i+=32768)s+=String.fromCharCode(...b.subarray(i,i+32768));return btoa(s)};
+const unb64=s=>Uint8Array.from(atob(s.replace(/\s/g,'')),c=>c.charCodeAt(0));
+const rawURL=p=>`https://raw.githubusercontent.com/${OWNER}/${REPO}/${BRANCH}/${p}`;
+
+async function api(path,{method='GET',body,key=token,raw}={}){
+  const headers={Accept:raw?'application/vnd.github.raw+json':'application/vnd.github+json'};
+  if(key)headers.Authorization='Bearer '+key;
+  const r=await fetch(`https://api.github.com/repos/${OWNER}/${REPO}${path}`,{method,headers,cache:'no-store',body:body&&JSON.stringify(body)});
+  if(!r.ok)throw Object.assign(new Error('GitHub said '+r.status),{status:r.status});
+  return raw?r.blob():r.json();
+}
+async function readPublic(path){
+  try{return JSON.parse(await(await api(`/contents/${path}?ref=${BRANCH}`,{raw:true})).text())}
+  catch(e){
+    if(e.status===404)return null;
+    // API hourly limit reached: use the raw copy (can lag a few minutes)
+    const r=await fetch(rawURL(path),{cache:'no-store'});
+    if(r.status===404)return null;
+    if(!r.ok)throw e;
+    return r.json();
+  }
+}
+async function getFile(path,key){
+  try{return await api(`/contents/${path}?ref=${BRANCH}`,{key})}
+  catch(e){if(e.status===404)return null;throw e}
+}
+const put=(path,content,sha,key)=>api('/contents/'+path,{method:'PUT',key,body:{message:'note '+new Date().toISOString(),content,sha,branch:BRANCH}});
+async function saveNotes(change){
+  const f=await getFile('notes.json');
+  const next=f?JSON.parse(new TextDecoder().decode(unb64(f.content||(await api('/git/blobs/'+f.sha)).content))):structuredClone(data);
+  change(next);
+  await put('notes.json',b64(utf(JSON.stringify(next))),f?.sha);
+  data=next;
+}
+async function keyFrom(pw,salt){
+  const base=await crypto.subtle.importKey('raw',utf(pw),'PBKDF2',false,['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+}
+async function setup(name,pw,pw2,key){
+  if(pw.length<14)throw new Error('Use at least 14 characters for the password.');
+  if(pw!==pw2)throw new Error('The two passwords don’t match.');
+  try{await api('/git/ref/heads/'+BRANCH,{key})}
+  catch(e){
+    if(e.status!==404)throw e;
+    const {default_branch}=await api('',{key});
+    const ref=await api('/git/ref/heads/'+default_branch,{key});
+    await api('/git/refs',{method:'POST',key,body:{ref:'refs/heads/'+BRANCH,sha:ref.object.sha}});
+  }
+  const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
+  const secret=await crypto.subtle.encrypt({name:'AES-GCM',iv},await keyFrom(pw,salt),utf(key));
+  const v={salt:b64(salt),iv:b64(iv),data:b64(new Uint8Array(secret))};
+  const old=await getFile('key.json',key);
+  await put('key.json',b64(utf(JSON.stringify(v))),old?.sha,key);
+  vault=v;token=key;
+  await saveNotes(d=>{if(name)d.name=name});
+}
+async function unlock(pw){
+  try{
+    const k=await keyFrom(pw,unb64(vault.salt));
+    token=new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(vault.iv)},k,unb64(vault.data)));
+  }catch{throw new Error('Wrong password.')}
+}
+
+function applyTheme(){
+  const s=document.documentElement.style;
+  ['--bg','--fg','--ac','--dim'].forEach((v,i)=>s.setProperty(v,theme.c[i]));
+  s.setProperty('--font',theme.font);s.setProperty('--size',theme.size+'px');
+}
+const media=f=>cache[f.path]??=fetch(rawURL(f.path))
+  .then(r=>{if(!r.ok)throw new Error();return r.blob()})
+  .then(b=>URL.createObjectURL(new Blob([b],{type:f.type})))
+  .catch(e=>{delete cache[f.path];throw e});
+
+function render(all=false){
+  const name=data.rooms[room],log=$('#log'),jobs=[];
+  $('#title').textContent=`notes_to("${name}")`;
+  document.title='notes to '+name;
+  $('#who').textContent=data.name+(token?' (writing)':' (read only)');
+  $('#open').textContent=`${data.name}.say("${name}", `;
+  $('#composer').hidden=!token;
+  $('#auth').hidden=!!token;
+  $('#setup').hidden=!setting;
+  $('#go').textContent=setting?'create password':'unlock';
+  $('#mode').textContent=setting?'back':vault?'forgot password / new token':'owner setup';
+  $('#rooms').replaceChildren(el('div',{className:'c',textContent:'// unsaid'}),
+    ...data.rooms.map((n,i)=>btn(`${i+1} ${n}`,()=>go(i),i===room)));
+  if(token)$('#rooms').append(btn('+ add person',addPerson));
+  log.replaceChildren();
+  for(const r of all?data.rooms:[name]){
+    log.append(el('p',{className:'c',textContent:`// notes to ${r}: all the things left unsaid`}));
+    const mine=data.entries.filter(e=>e.room===r);
+    if(!mine.length)log.append(el('p',{className:'c',textContent:'// nothing yet.'}));
+    for(const e of mine){
+      const box=el('div',{className:'entry'},el('p',{className:'c',textContent:'// '+new Date(e.at).toLocaleString(undefined,{dateStyle:'full',timeStyle:'medium'})}));
+      if(e.text)box.append(...e.text.split('\n').map(line=>el('div',{className:'ln'},el('span',{textContent:line||' '}))));
+      for(const f of e.files){
+        const m=el('div',{className:'media'},el('div',{className:'c',textContent:`attach("${f.name}")`}));
+        const tag={image:'img',video:'video',audio:'audio'}[f.type.split('/')[0]];
+        if(tag){
+          const node=el(tag,{controls:true,alt:f.name});m.append(node);
+          jobs.push(media(f).then(async src=>{node.src=src;if(tag==='img')await node.decode()}).catch(()=>{}));
+        }
+        box.append(m);
+      }
+      log.append(box);
+    }
+  }
+  log.scrollTop=log.scrollHeight;
+  return Promise.all(jobs);
+}
+function go(i){
+  if(busy)return;
+  drafts[room]=$('#text').value;room=i;
+  $('#text').value=drafts[i]||'';$('#file').value='';
+  render();
+}
+async function addPerson(){
+  const n=(prompt('Who are these notes for? (everyone can see this name)')||'').trim();
+  if(!n||busy)return;
+  busy=true;say('saving…');
+  try{await saveNotes(d=>{if(!d.rooms.includes(n))d.rooms.push(n)});busy=false;say('');go(data.rooms.indexOf(n))}
+  catch(e){busy=false;say('Not saved. '+e.message)}
+}
+async function post(){
+  const text=$('#text').value.trimEnd(),files=[...$('#file').files];
+  if(!token||busy||(!text.trim()&&!files.length))return;
+  if(files.some(f=>f.size>MAX))return say('Each file must be under 20 MB.');
+  const to=data.rooms[room];
+  busy=true;$('#post').disabled=$('#text').readOnly=true;say('saving…');
+  try{
+    const saved=[];
+    for(const [i,f] of files.entries()){
+      const path=`media/${Date.now()}-${i}-${f.name.replace(/[^\w.-]/g,'_')}`;
+      await put(path,b64(new Uint8Array(await f.arrayBuffer())));
+      saved.push({name:f.name,type:f.type,path});
+    }
+    await saveNotes(d=>d.entries.push({room:to,at:new Date().toISOString(),text,files:saved}));
+    $('#text').value='';$('#file').value='';drafts[room]='';
+    say('saved.');render();
+  }catch(e){say('Not saved, your text is still here. '+e.message)}
+  busy=false;$('#post').disabled=$('#text').readOnly=false;
+}
+
+$('#auth').onsubmit=async e=>{
+  e.preventDefault();
+  $('#go').disabled=true;say('checking…');
+  try{
+    if(setting)await setup($('#name').value.trim(),$('#pw').value,$('#pw2').value,$('#tok').value.trim());
+    else if(vault)await unlock($('#pw').value);
+    else throw new Error('No password set yet. Use owner setup.');
+    setting=false;$('#auth').reset();say('');render();
+  }catch(err){token=null;say(err.message)}
+  $('#go').disabled=false;
+};
+$('#mode').onclick=()=>{setting=!setting;say('');render()};
+$('#post').onclick=post;
+$('#text').onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey))post()};
+async function printOut(all){await render(all);window.print()}
+window.onafterprint=()=>render();
+$('#print').onclick=()=>printOut(false);
+$('#printAll').onclick=()=>printOut(true);
+
+const inputs=[...document.querySelectorAll('[data-c]')];
+const fill=()=>{inputs.forEach((i,n)=>i.value=theme.c[n]);$('#font').value=theme.font;$('#size').value=theme.size};
+const changed=()=>{applyTheme();try{localStorage.setItem('notesTheme',JSON.stringify(theme))}catch{}};
+$('#settings').onclick=()=>{fill();$('#dlg').showModal()};
+inputs.forEach((i,n)=>i.oninput=()=>{theme.c[n]=i.value;changed()});
+$('#font').onchange=e=>{theme.font=e.target.value;changed()};
+$('#size').oninput=e=>{theme.size=+e.target.value;changed()};
+$('#presets').append(...Object.entries(THEMES).map(([n,c])=>btn(n,()=>{theme.c=[...c];changed();fill()})));
+
+(async()=>{
+  applyTheme();render();say('loading…');
+  try{
+    const [n,v]=await Promise.all([readPublic('notes.json'),readPublic('key.json')]);
+    data=n||data;vault=v;say('');render();
+  }catch(e){say('Could not load the notes. '+e.message+'. Try again later.')}
+})();
+</script>
+</body>
+</html>
